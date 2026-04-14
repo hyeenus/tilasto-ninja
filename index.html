@@ -95,7 +95,7 @@ body { font-family:'Nunito',sans-serif; color:#f8fafc; -webkit-tap-highlight-col
 #progress-bar { height:100%; background:#f97316; transition:width 0.4s ease; width:0%; }
 
 /* ── Play area ── */
-#play-area { flex:1; position:relative; overflow:hidden; }
+#play-area { flex:1; position:relative; }
 
 /* ── Buckets ── */
 #bucket-row {
@@ -155,7 +155,7 @@ body { font-family:'Nunito',sans-serif; color:#f8fafc; -webkit-tap-highlight-col
 
 /* ── Game Items ── */
 .game-item {
-  position:fixed; left:0; top:0;
+  position:absolute; left:0; top:0;
   display:flex; align-items:center; gap:6px;
   padding:8px 16px 8px 10px; background:#fff; color:#1e293b;
   border-radius:28px; cursor:grab;
@@ -886,8 +886,9 @@ function updateGame(dt) {
       }
     }
 
-    // Fell below screen
-    if(item.cy-item.h/2>H+20){
+    // Fell below screen — only when falling DOWN (vy>0)
+    // Items spawn below screen with vy<0 (flying up), must not be killed immediately
+    if(item.vy>0 && item.cy-item.h/2>H+20){
       handleMiss(item);
     }
   }
@@ -935,7 +936,7 @@ function spawnItem(){
   inner+=`<span class="item-text">${data.text}</span>`;
   if(data.hint) inner+=`<span class="item-hint">${data.hint}</span>`;
   el.innerHTML=inner;
-  $('play-area').appendChild(el);
+  $('game').appendChild(el);
 
   const pastels=['#fef3c7','#fce7f3','#e0f2fe','#f0fdf4','#faf5ff','#fff7ed','#fef2f2','#ecfeff'];
   el.style.background=pastels[game.itemsSpawned%pastels.length];
