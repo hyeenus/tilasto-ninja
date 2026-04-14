@@ -310,9 +310,23 @@ body { font-family:'Nunito',sans-serif; color:#f8fafc; -webkit-tap-highlight-col
 @media (max-height:600px) {
   .bucket { min-height:55px; }
 }
+
+/* ── Sound toggle ── */
+#sound-btn {
+  position:fixed; top:8px; right:8px; z-index:999;
+  width:40px; height:40px; border-radius:50%;
+  background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15);
+  color:#94a3b8; font-size:20px; cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+  transition:all 0.15s;
+}
+#sound-btn:hover { background:rgba(255,255,255,0.15); color:#f8fafc; }
+#sound-btn.muted { color:#ef4444; }
 </style>
 </head>
 <body>
+
+<button id="sound-btn" onclick="toggleSound()" title="Äänet päälle/pois">🔊</button>
 
 <div id="app">
   <!-- ═══ MENU ═══ -->
@@ -697,6 +711,8 @@ function startGame(fromLevel) {
 
   $('menu').classList.add('hidden');
   $('game').classList.remove('hidden');
+  ensureAudio();
+  startMusic();
   startSubLevel();
 }
 
@@ -1045,6 +1061,8 @@ function onPointerDown(e){
       game.grabbed=item;
       game.pointerTrail=[{x,y,t:performance.now()}];
       highlightBuckets(x,y);
+      ensureAudio();
+      sfxGrab();
       return;
     }
   }
@@ -1088,6 +1106,7 @@ function onPointerUp(e){
     if(Math.abs(vel.vx)>50 || Math.abs(vel.vy)>50){
       item.thrown=true;
       item.el.classList.add('thrown');
+      sfxThrow();
     }
   }
   game.pointerTrail=[];
@@ -1171,6 +1190,7 @@ function handleCorrect(item,bucket){
   bucketEls[bucket].classList.add('correct-pulse');
   setTimeout(()=>bucketEls[bucket].classList.remove('correct-pulse'),1200);
   showFloatText(item.cx,item.cy-30,`+${points}`,'#22c55e');
+  game.combo>=5?sfxCombo():sfxCorrect();
   updateHUD();
 }
 
@@ -1182,6 +1202,7 @@ function handleWrong(item,chosenBucket){
 
   item.removing=true; item.removeT=0; item.removeType='wrong';
   showFloatText(item.cx,item.cy-30,'VÄÄRIN!','#ef4444');
+  sfxWrong();
 
   bucketEls[chosenBucket].classList.add('wrong-flash');
   setTimeout(()=>bucketEls[chosenBucket].classList.remove('wrong-flash'),500);
@@ -1201,6 +1222,7 @@ function handleMiss(item){
   game.itemsResolved++;
 
   item.removing=true; item.removeT=0; item.removeType='miss';
+  sfxMiss();
 
   $('game').classList.add('shake');
   setTimeout(()=>$('game').classList.remove('shake'),350);
@@ -1229,6 +1251,7 @@ function showFloatText(x,y,text,color){
 function subLevelComplete(){
   game.screen='paused';
   if(game.lives<5) game.lives++;
+  sfxLevelUp();
 
   if(game.subLevel<4){
     game.subLevel++;
@@ -1284,6 +1307,7 @@ function showVictory(){
 
 function showGameOver(){
   game.screen='paused';
+  sfxGameOver();
   $('go-score').textContent=game.score;
   $('go-combo').textContent='×'+game.maxCombo;
   $('go-highscore').style.display=checkHighScore()?'block':'none';
@@ -1301,6 +1325,7 @@ function retryLevel(){
 
 function backToMenu(){
   game.screen='menu';
+  stopMusic();
   if(game.animFrame) cancelAnimationFrame(game.animFrame);
   game.items.forEach(i=>i.el&&i.el.remove());
   game.items=[];
@@ -1318,6 +1343,120 @@ function checkHighScore(){
     return true;
   }
   return false;
+}
+
+// ═══════════════════════════════════════
+//  AUDIO — Web Audio API synth + music
+// ═══════════════════════════════════════
+let audioCtx=null;
+let musicEl=null;
+let soundMuted=false;
+
+function ensureAudio(){
+  if(audioCtx) return;
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  // Background music
+  musicEl=new Audio('Protocol_Four.mp3');
+  musicEl.loop=true;
+  musicEl.volume=0.25;
+}
+
+function toggleSound(){
+  soundMuted=!soundMuted;
+  const btn=$('sound-btn');
+  btn.textContent=soundMuted?'🔇':'🔊';
+  btn.classList.toggle('muted',soundMuted);
+  if(musicEl) musicEl.volume=soundMuted?0:0.25;
+}
+
+function startMusic(){
+  ensureAudio();
+  if(musicEl&&musicEl.paused){
+    musicEl.currentTime=0;
+    musicEl.play().catch(()=>{});
+  }
+}
+function stopMusic(){
+  if(musicEl&&!musicEl.paused) musicEl.pause();
+}
+
+// Synth sound effects via Web Audio API
+function playTone(freq,duration,type,vol,ramp){
+  if(soundMuted||!audioCtx) return;
+  try{
+    const osc=audioCtx.createOscillator();
+    const gain=audioCtx.createGain();
+    osc.type=type||'sine';
+    osc.frequency.setValueAtTime(freq,audioCtx.currentTime);
+    if(ramp) osc.frequency.exponentialRampToValueAtTime(ramp,audioCtx.currentTime+duration);
+    gain.gain.setValueAtTime(vol||0.15,audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime+duration);
+  }catch(e){}
+}
+
+function playNoise(duration,vol){
+  if(soundMuted||!audioCtx) return;
+  try{
+    const bufSize=audioCtx.sampleRate*duration;
+    const buf=audioCtx.createBuffer(1,bufSize,audioCtx.sampleRate);
+    const data=buf.getChannelData(0);
+    for(let i=0;i<bufSize;i++) data[i]=(Math.random()*2-1);
+    const src=audioCtx.createBufferSource();
+    src.buffer=buf;
+    const gain=audioCtx.createGain();
+    gain.gain.setValueAtTime(vol||0.08,audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+duration);
+    const filter=audioCtx.createBiquadFilter();
+    filter.type='bandpass';
+    filter.frequency.value=800;
+    filter.Q.value=1;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    src.start();
+  }catch(e){}
+}
+
+// Named sound effects
+function sfxGrab(){
+  playTone(600,0.08,'sine',0.1);
+}
+function sfxCorrect(){
+  // Cheerful two-note chirp
+  playTone(523,0.1,'sine',0.15);
+  setTimeout(()=>playTone(784,0.15,'sine',0.15),80);
+}
+function sfxCombo(){
+  // Rising arpeggio
+  playTone(523,0.08,'sine',0.12);
+  setTimeout(()=>playTone(659,0.08,'sine',0.12),60);
+  setTimeout(()=>playTone(784,0.12,'sine',0.15),120);
+  setTimeout(()=>playTone(1047,0.2,'sine',0.12),180);
+}
+function sfxWrong(){
+  // Descending buzz
+  playTone(300,0.25,'sawtooth',0.08,100);
+}
+function sfxMiss(){
+  // Thud + low tone
+  playNoise(0.15,0.12);
+  playTone(120,0.3,'sine',0.1,60);
+}
+function sfxLevelUp(){
+  // Fanfare
+  const notes=[523,659,784,1047];
+  notes.forEach((n,i)=>setTimeout(()=>playTone(n,0.2,'sine',0.15),i*120));
+}
+function sfxGameOver(){
+  playTone(400,0.3,'sawtooth',0.08,80);
+  setTimeout(()=>playTone(200,0.5,'sawtooth',0.06,60),250);
+}
+function sfxThrow(){
+  playTone(400,0.12,'sine',0.06,800);
 }
 
 // ═══════════════════════════════════════
