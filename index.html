@@ -696,6 +696,8 @@ function showMenu() {
   $('menu').classList.remove('hidden');
   $('game').classList.add('hidden');
   $('best-score').textContent=localStorage.getItem('tilasto-ninja-hs')||'0';
+  // Start menu music on first interaction (browser requires gesture)
+  if(menuMusic&&menuMusic.paused&&audioCtx) startMenuMusic();
 }
 
 // ═══════════════════════════════════════
@@ -712,7 +714,7 @@ function startGame(fromLevel) {
   $('menu').classList.add('hidden');
   $('game').classList.remove('hidden');
   ensureAudio();
-  startMusic();
+  startGameMusic();
   startSubLevel();
 }
 
@@ -1325,7 +1327,7 @@ function retryLevel(){
 
 function backToMenu(){
   game.screen='menu';
-  stopMusic();
+  startMenuMusic();
   if(game.animFrame) cancelAnimationFrame(game.animFrame);
   game.items.forEach(i=>i.el&&i.el.remove());
   game.items=[];
@@ -1349,36 +1351,45 @@ function checkHighScore(){
 //  AUDIO — Web Audio API synth + music
 // ═══════════════════════════════════════
 let audioCtx=null;
-let musicEl=null;
+let menuMusic=null;
+let gameMusic=null;
 let soundMuted=false;
 
 function ensureAudio(){
   if(audioCtx) return;
   audioCtx=new (window.AudioContext||window.webkitAudioContext)();
-  // Background music
-  musicEl=new Audio('Protocol_Four.mp3');
-  musicEl.loop=true;
-  musicEl.volume=0.25;
+  menuMusic=new Audio('Protocol_Four.mp3');
+  menuMusic.loop=true;
+  menuMusic.volume=0.25;
+  gameMusic=new Audio('Top_of_the_Board.mp3');
+  gameMusic.loop=true;
+  gameMusic.volume=0.25;
 }
 
 function toggleSound(){
+  ensureAudio();
   soundMuted=!soundMuted;
   const btn=$('sound-btn');
   btn.textContent=soundMuted?'🔇':'🔊';
   btn.classList.toggle('muted',soundMuted);
-  if(musicEl) musicEl.volume=soundMuted?0:0.25;
+  const vol=soundMuted?0:0.25;
+  if(menuMusic) menuMusic.volume=vol;
+  if(gameMusic) gameMusic.volume=vol;
 }
 
-function startMusic(){
+function playTrack(track){
   ensureAudio();
-  if(musicEl&&musicEl.paused){
-    musicEl.currentTime=0;
-    musicEl.play().catch(()=>{});
+  if(track&&track.paused){
+    track.currentTime=0;
+    track.play().catch(()=>{});
   }
 }
-function stopMusic(){
-  if(musicEl&&!musicEl.paused) musicEl.pause();
+function stopTrack(track){
+  if(track&&!track.paused) track.pause();
 }
+function startMenuMusic(){ stopTrack(gameMusic); playTrack(menuMusic); }
+function startGameMusic(){ stopTrack(menuMusic); playTrack(gameMusic); }
+function stopAllMusic(){ stopTrack(menuMusic); stopTrack(gameMusic); }
 
 // Synth sound effects via Web Audio API
 function playTone(freq,duration,type,vol,ramp){
@@ -1464,6 +1475,12 @@ function sfxThrow(){
 // ═══════════════════════════════════════
 initInput();
 showMenu();
+// Start menu music on first user click anywhere (browser autoplay policy)
+document.addEventListener('click',function initMenuMusic(){
+  ensureAudio();
+  if(game.screen==='menu') startMenuMusic();
+  document.removeEventListener('click',initMenuMusic);
+},{once:true});
 </script>
 </body>
 </html>
