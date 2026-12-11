@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Tilasto Ninja · R:n tyypit — FinnEM Akatemia 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@400;700;900&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+html, body { width:100%; height:100%; overflow:hidden; background:#0f172a; }
+body { font-family:'Nunito',sans-serif; color:#f8fafc; -webkit-tap-highlight-color:transparent; }
+
+/* ── Screens ── */
+.screen { position:fixed; inset:0; display:flex; flex-direction:column; }
+.screen.hidden { display:none !important; }
+
+/* ── Menu ── */
+#menu {
+  background: radial-gradient(ellipse at 50% 30%, #312e81 0%, #0f172a 70%);
+  align-items:center; justify-content:center; gap:24px; padding:20px;
+}
+.ninja-star {
+  font-size:64px; color:#f97316;
+  animation: spinStar 8s linear infinite;
+  text-shadow: 0 0 30px rgba(249,115,22,0.6);
+}
+@keyframes spinStar { to { transform:rotate(360deg); } }
+.game-title {
+  font-family:'Bangers',Impact,cursive; font-size:clamp(48px,12vw,80px);
+  text-align:center; line-height:0.95; letter-spacing:2px;
+  background: linear-gradient(135deg, #f97316, #facc15, #f97316);
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  background-clip:text;
+  filter: drop-shadow(0 4px 8px rgba(249,115,22,0.4));
+}
+.game-subtitle {
+  font-size:16px; color:#94a3b8; letter-spacing:3px; text-transform:uppercase;
+}
+.level-cards {
+  display:flex; flex-direction:column; gap:12px;
+  width:100%; max-width:420px; margin-top:8px;
+}
+.level-card {
+  display:flex; align-items:center; gap:16px;
+  background: rgba(255,255,255,0.06); border:2px solid rgba(255,255,255,0.1);
+  border-radius:16px; padding:16px 20px; cursor:pointer;
+  transition: all 0.2s ease; text-align:left; color:#f8fafc;
+  font-family:inherit; font-size:inherit;
+}
+.level-card:hover, .level-card:active {
+  background: rgba(249,115,22,0.15); border-color: #f97316;
+  transform: translateX(4px);
+}
+.level-num {
+  font-family:'Bangers',cursive; font-size:36px; color:#f97316;
+  min-width:44px; text-align:center;
+}
+.level-name { font-size:18px; font-weight:900; }
+.level-desc { font-size:12px; color:#94a3b8; margin-top:2px; }
+.high-score { font-size:14px; color:#64748b; margin-top:12px; }
+.high-score span { color:#facc15; font-weight:700; }
+
+/* ── Game Screen ── */
+#game {
+  background: radial-gradient(ellipse at 50% 0%, rgba(99,102,241,0.12) 0%, transparent 50%),
+              linear-gradient(180deg, #0f172a 0%, #1e1b4b 100%);
+  touch-action:none; user-select:none;
+}
+
+/* ── HUD ── */
+#hud {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:8px 16px; height:52px; flex-shrink:0;
+  background:rgba(15,23,42,0.85); backdrop-filter:blur(8px);
+  border-bottom:1px solid rgba(255,255,255,0.08); z-index:200;
+}
+#lives { font-size:22px; display:flex; gap:2px; min-width:120px; }
+#level-info { font-size:13px; font-weight:700; color:#94a3b8; text-align:center; }
+#level-info .main-name { color:#f8fafc; font-size:15px; }
+#score-area { text-align:right; min-width:120px; }
+#score-num {
+  font-family:'Bangers',cursive; font-size:28px; color:#facc15;
+  text-shadow:0 0 12px rgba(250,204,21,0.4);
+}
+#combo {
+  font-size:13px; font-weight:900; color:#f97316;
+  opacity:0; transition:opacity 0.2s;
+}
+#combo.active { opacity:1; }
+#combo.fire { color:#ef4444; text-shadow:0 0 8px rgba(239,68,68,0.6); }
+
+/* ── Progress bar ── */
+#progress { height:3px; background:rgba(255,255,255,0.05); flex-shrink:0; }
+#progress-bar { height:100%; background:#f97316; transition:width 0.4s ease; width:0%; }
+
+/* ── Play area ── */
+#play-area { flex:1; position:relative; }
+
+/* ── Buckets ── */
+#bucket-row {
+  display:flex; gap:8px; padding:8px 8px 12px;
+  flex-shrink:0; z-index:150;
+  background:rgba(15,23,42,0.9); backdrop-filter:blur(8px);
+  border-top:1px solid rgba(255,255,255,0.08);
+}
+.bucket {
+  flex:1; border-radius:14px; padding:8px 4px 6px;
+  text-align:center; border:2px solid rgba(255,255,255,0.15);
+  transition: all 0.15s ease; position:relative; overflow:hidden;
+  min-height:80px; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:2px;
+}
+.bucket::before {
+  content:''; position:absolute; inset:0; border-radius:12px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.1) 0%, transparent 100%);
+  pointer-events:none;
+}
+.bucket-icon {
+  position:relative; z-index:1; line-height:1;
+  display:flex; align-items:center; justify-content:center;
+  min-height:24px;
+}
+.bucket-icon svg { display:block; }
+.bucket-label {
+  font-size:13px; font-weight:900; line-height:1.15;
+  position:relative; z-index:1;
+}
+.bucket-sub {
+  font-size:9px; font-weight:600; opacity:0.7;
+  position:relative; z-index:1;
+}
+.bucket-key {
+  position:absolute; top:3px; right:5px; font-size:10px;
+  opacity:0.3; font-weight:700;
+}
+.bucket.highlight {
+  transform:scale(1.04); border-color:rgba(255,255,255,0.6);
+  box-shadow:0 0 24px rgba(255,255,255,0.15);
+}
+.bucket.correct-pulse {
+  animation:bucketCorrectPulse 1.2s ease;
+}
+@keyframes bucketCorrectPulse {
+  0% { box-shadow:0 0 0 0 rgba(34,197,94,0.6); border-color:#22c55e; }
+  100% { box-shadow:0 0 30px 10px rgba(34,197,94,0); border-color:rgba(255,255,255,0.15); }
+}
+.bucket.wrong-flash {
+  animation:bucketWrongFlash 0.5s ease;
+}
+@keyframes bucketWrongFlash {
+  0%,100% { background-color:inherit; }
+  50% { border-color:#ef4444; box-shadow:0 0 20px rgba(239,68,68,0.4); }
+}
+
+/* ── Game Items ── */
+.game-item {
+  position:absolute; left:0; top:0;
+  display:flex; align-items:center; gap:6px;
+  padding:8px 16px 8px 10px; background:#fff; color:#1e293b;
+  border-radius:28px; cursor:grab;
+  box-shadow:0 4px 16px rgba(0,0,0,0.3);
+  font-weight:700; font-size:15px;
+  white-space:nowrap; z-index:10;
+  will-change:transform;
+  pointer-events:all;
+}
+.game-item.pair {
+  white-space:normal; max-width:240px;
+  text-align:center; justify-content:center;
+  font-size:14px; padding:10px 18px;
+}
+.game-item .item-icon {
+  font-size:36px; flex-shrink:0; line-height:1;
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.15));
+}
+.game-item .item-hint {
+  font-size:11px; font-weight:600; color:#64748b;
+  margin-left:-2px;
+}
+.game-item.values .item-text {
+  font-family:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  font-size:17px; letter-spacing:0.5px;
+}
+.game-item.grabbed {
+  cursor:grabbing; z-index:1000;
+  box-shadow:0 8px 32px rgba(0,0,0,0.5);
+}
+.game-item.thrown {
+  pointer-events:none;
+  opacity:0.85;
+}
+
+/* ── Floating text ── */
+.float-text {
+  position:fixed; left:0; top:0;
+  font-family:'Bangers',cursive; font-size:28px;
+  pointer-events:none; z-index:500;
+  animation:floatUp 0.8s ease forwards;
+}
+@keyframes floatUp {
+  0% { opacity:1; transform:translate(var(--fx),var(--fy)) scale(0.5); }
+  30% { transform:translate(var(--fx),calc(var(--fy) - 20px)) scale(1.2); }
+  100% { opacity:0; transform:translate(var(--fx),calc(var(--fy) - 80px)) scale(0.8); }
+}
+
+/* ── Screen shake ── */
+#game.shake { animation:shake 0.3s ease; }
+@keyframes shake {
+  0%,100% { transform:translateX(0); }
+  20% { transform:translateX(-8px); }
+  40% { transform:translateX(8px); }
+  60% { transform:translateX(-4px); }
+  80% { transform:translateX(4px); }
+}
+
+/* ── Overlays ── */
+.game-overlay {
+  position:absolute; inset:0; z-index:300;
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  background:rgba(15,23,42,0.92); backdrop-filter:blur(6px);
+  padding:24px; text-align:center;
+}
+.game-overlay.hidden { display:none; }
+.overlay-title {
+  font-family:'Bangers',cursive; font-size:clamp(32px,8vw,52px);
+  margin-bottom:8px;
+}
+.overlay-subtitle { font-size:18px; color:#94a3b8; margin-bottom:24px; }
+.stats-grid {
+  display:grid; grid-template-columns:1fr 1fr; gap:12px;
+  margin-bottom:28px; width:100%; max-width:300px;
+}
+.stat-box {
+  background:rgba(255,255,255,0.06); border-radius:12px;
+  padding:12px; text-align:center;
+}
+.stat-box .stat-val {
+  font-family:'Bangers',cursive; font-size:32px; color:#facc15;
+}
+.stat-box .stat-lbl { font-size:12px; color:#94a3b8; }
+.stars { font-size:48px; margin-bottom:16px; letter-spacing:8px; }
+.overlay-btn {
+  font-family:'Nunito',sans-serif; font-size:16px; font-weight:900;
+  padding:14px 36px; border:none; border-radius:12px;
+  cursor:pointer; color:#fff; margin:6px;
+  transition:transform 0.15s;
+}
+.overlay-btn:hover { transform:scale(1.05); }
+.overlay-btn:active { transform:scale(0.97); }
+.btn-primary { background:linear-gradient(135deg,#f97316,#ea580c); }
+.btn-secondary { background:rgba(255,255,255,0.1); border:2px solid rgba(255,255,255,0.2); }
+
+/* ── Sub-level banner ── */
+#sublevel-banner {
+  position:absolute; inset:0; z-index:250;
+  display:flex; align-items:center; justify-content:center;
+  pointer-events:none;
+}
+#sublevel-banner.hidden { display:none; }
+#sublevel-banner .banner-text {
+  font-family:'Bangers',cursive; font-size:clamp(36px,10vw,64px);
+  color:#f97316; text-shadow:0 0 30px rgba(249,115,22,0.5);
+  animation:bannerPop 1.2s ease forwards;
+}
+@keyframes bannerPop {
+  0% { opacity:0; transform:scale(0.3); }
+  30% { opacity:1; transform:scale(1.1); }
+  50% { transform:scale(1); }
+  80% { opacity:1; }
+  100% { opacity:0; transform:scale(0.8); }
+}
+
+/* ── Wave announcement (Level 4) ── */
+#wave-announce {
+  position:absolute; top:20%; left:50%; transform:translateX(-50%);
+  z-index:260; pointer-events:none;
+  font-family:'Bangers',cursive; font-size:clamp(24px,6vw,40px);
+  color:#06b6d4; text-shadow:0 0 20px rgba(6,182,212,0.5);
+  opacity:0; transition:opacity 0.3s;
+}
+#wave-announce.show { opacity:1; }
+
+/* ── Tutorial ── */
+#tutorial {
+  position:absolute; bottom:140px; left:50%; transform:translateX(-50%);
+  z-index:260; pointer-events:none;
+  background:rgba(0,0,0,0.7); border-radius:12px; padding:12px 24px;
+  font-size:14px; color:#94a3b8; text-align:center; max-width:380px;
+  animation:tutorialFade 5s ease forwards;
+}
+@keyframes tutorialFade {
+  0%,65% { opacity:1; }
+  100% { opacity:0; }
+}
+
+/* ── Responsive ── */
+@media (max-width:640px) {
+  .bucket { min-height:65px; padding:6px 2px 4px; border-radius:10px; }
+  .bucket-label { font-size:10px; }
+  .bucket-sub { font-size:7px; }
+  .bucket-key { display:none; }
+  .bucket-icon svg { transform:scale(0.75); }
+  .game-item { padding:6px 12px 6px 8px; font-size:13px; border-radius:24px; }
+  .game-item.pair { max-width:180px; font-size:12px; }
+  .game-item .item-icon { font-size:28px; }
+  .game-item.values .item-text { font-size:14px; }
+  #score-num { font-size:22px; }
+  #lives { font-size:18px; }
+  #hud { padding:6px 10px; height:46px; }
+  #bucket-row { gap:5px; padding:5px 5px 8px; }
+  .level-card { padding:12px 16px; }
+}
+@media (max-height:600px) {
+  .bucket { min-height:55px; }
+}
+
+/* ── Sound toggle ── */
+#sound-btn {
+  position:fixed; top:8px; right:8px; z-index:999;
+  width:40px; height:40px; border-radius:50%;
+  background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15);
+  color:#94a3b8; font-size:20px; cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+  transition:all 0.15s;
+}
+#sound-btn:hover { background:rgba(255,255,255,0.15); color:#f8fafc; }
+#sound-btn.muted { color:#ef4444; }
+</style>
+</head>
+<body>
+
+<button id="sound-btn" onclick="toggleSound()" title="Äänet päälle/pois">🔊</button>
+
+<div id="app">
+  <!-- ═══ MENU ═══ -->
+  <div id="menu" class="screen">
+    <div class="ninja-star">✦</div>
+    <h1 class="game-title">TILASTO<br>NINJA</h1>
+    <p class="game-subtitle">R:n tyypit · FinnEM Akatemia 2026</p>
+    <div class="level-cards">
+      <button class="level-card" onclick="startGame(0)">
+        <span class="level-num">1</span>
+        <div><div class="level-name">Muuttujien tyypit R:ssä</div>
+        <div class="level-desc">logical · factor · ordered factor · numeric</div></div>
+      </button>
+      <button class="level-card" onclick="startGame(1)">
+        <span class="level-num">2</span>
+        <div><div class="level-name">Miten R tulkitsee arvot?</div>
+        <div class="level-desc">logical · numeric · character · date-time</div></div>
+      </button>
+      <button class="level-card" onclick="startGame(2)">
+        <span class="level-num">3</span>
+        <div><div class="level-name">Kaikki sekaisin</div>
+        <div class="level-desc">Muuttujat + arvosarjat</div></div>
+      </button>
+    </div>
+    <div class="high-score">Paras tulos: <span id="best-score">0</span></div>
+  </div>
+
+  <!-- ═══ GAME ═══ -->
+  <div id="game" class="screen hidden">
+    <div id="hud">
+      <div id="lives"></div>
+      <div id="level-info">
+        <div class="main-name" id="hud-level"></div>
+        <div id="hud-sub"></div>
+      </div>
+      <div id="score-area">
+        <div id="score-num">0</div>
+        <div id="combo"></div>
+      </div>
+    </div>
+    <div id="progress"><div id="progress-bar"></div></div>
+    <div id="play-area"></div>
+    <div id="bucket-row"></div>
+
+    <div id="sublevel-banner" class="hidden">
+      <span class="banner-text" id="banner-text"></span>
+    </div>
+    <div id="wave-announce"></div>
+
+    <!-- Level Complete -->
+    <div id="level-complete" class="game-overlay hidden">
+      <div class="stars" id="lc-stars"></div>
+      <div class="overlay-title" id="lc-title" style="color:#22c55e"></div>
+      <div class="overlay-subtitle" id="lc-subtitle"></div>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-val" id="lc-score">0</div><div class="stat-lbl">Pisteet</div></div>
+        <div class="stat-box"><div class="stat-val" id="lc-accuracy">0%</div><div class="stat-lbl">Tarkkuus</div></div>
+        <div class="stat-box"><div class="stat-val" id="lc-combo">0</div><div class="stat-lbl">Paras combo</div></div>
+        <div class="stat-box"><div class="stat-val" id="lc-missed">0</div><div class="stat-lbl">Pudonneet</div></div>
+      </div>
+      <button class="overlay-btn btn-primary" id="lc-next">SEURAAVA TASO →</button>
+    </div>
+
+    <!-- Game Over -->
+    <div id="game-over" class="game-overlay hidden">
+      <div class="overlay-title" style="color:#ef4444">PELI PÄÄTTYI</div>
+      <div class="overlay-subtitle">Elämät loppuivat</div>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-val" id="go-score">0</div><div class="stat-lbl">Pisteet</div></div>
+        <div class="stat-box"><div class="stat-val" id="go-combo">0</div><div class="stat-lbl">Paras combo</div></div>
+      </div>
+      <div id="go-highscore" style="display:none;font-family:'Bangers',cursive;font-size:28px;color:#facc15;margin-bottom:16px">UUSI ENNÄTYS!</div>
+      <button class="overlay-btn btn-primary" onclick="retryLevel()">YRITÄ UUDELLEEN</button>
+      <button class="overlay-btn btn-secondary" onclick="backToMenu()">PÄÄVALIKKO</button>
+    </div>
+
+    <!-- Victory -->
+    <div id="victory" class="game-overlay hidden">
+      <div class="ninja-star" style="font-size:80px;margin-bottom:16px">✦</div>
+      <div class="overlay-title" style="color:#facc15">ONNITTELUT!</div>
+      <div class="overlay-subtitle">Kaikki tasot läpäisty!</div>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-val" id="v-score">0</div><div class="stat-lbl">Pisteet</div></div>
+        <div class="stat-box"><div class="stat-val" id="v-accuracy">0%</div><div class="stat-lbl">Tarkkuus</div></div>
+      </div>
+      <div id="v-highscore" style="display:none;font-family:'Bangers',cursive;font-size:28px;color:#facc15;margin-bottom:16px">UUSI ENNÄTYS!</div>
+      <button class="overlay-btn btn-primary" onclick="backToMenu()">PÄÄVALIKKO</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+//  VARIABLE DATA (~50 variables)
+// ═══════════════════════════════════════
+const VARS = {
+  // logical: kyllä / ei -tieto
+  lgl: [
+    { name:'ROSC saavutettu', icon:'💓', hint:'Kyllä / Ei' },
+    { name:'Intuboitu', icon:'🫁', hint:'Kyllä / Ei' },
+    { name:'Elvytys aloitettu', icon:'⚡', hint:'Kyllä / Ei' },
+    { name:'Defibrilloitu', icon:'⚡', hint:'Kyllä / Ei' },
+    { name:'Vasoaktiivinen lääkitys annettu', icon:'💉', hint:'Kyllä / Ei' },
+    { name:'Suoniyhteys avattu', icon:'💉', hint:'Kyllä / Ei' },
+    { name:'Luuydinyhteys avattu', icon:'🦴', hint:'Kyllä / Ei' },
+    { name:'Traneksaamihappo annettu', icon:'💊', hint:'Kyllä / Ei' },
+    { name:'Antibiootti annettu', icon:'💊', hint:'Kyllä / Ei' },
+    { name:'Raskaana', icon:'🤰', hint:'Kyllä / Ei' },
+    { name:'Menehtynyt', icon:'☠️', hint:'Kyllä / Ei' },
+    { name:'Allergia', icon:'⚠️', hint:'Kyllä / Ei' },
+    { name:'Verensiirto', icon:'🩸', hint:'Kyllä / Ei' },
+    { name:'Tehohoitoon', icon:'🏥', hint:'Kyllä / Ei' },
+  ],
+  // factor: luokat ilman järjestystä
+  fct: [
+    { name:'Sukupuoli', icon:'👤', hint:'Mies / Nainen' },
+    { name:'Tehtäväluokka', icon:'🚁', hint:'Elvytys / Vamma / Aivohalvaus / ...' },
+    { name:'Intubaation syy', icon:'🫁', hint:'Tajunnan lasku / Hypoksemia / ...' },
+    { name:'Ylläpitoanestesia-aine', icon:'💉', hint:'Esketamiini / Propofoli / Midatsolaami' },
+    { name:'Kuljetustapa', icon:'🚑', hint:'Ambulanssi / Helikopteri / Ei kuljetusta' },
+    { name:'Veriryhmä', icon:'🅰️', hint:'A / B / AB / O' },
+    { name:'EKG-rytmi', icon:'📈', hint:'Sinus / FA / VT / VF' },
+    { name:'Vammamekanismi', icon:'💥', hint:'Kaatuminen / Liikenne / ...' },
+    { name:'Hoitopaikka', icon:'🏨', hint:'Sairaala / TK / Koti' },
+    { name:'Lääkeryhmä', icon:'💊', hint:'Opioidi / NSAID / ...' },
+    { name:'Kotiutusmuoto', icon:'🚪', hint:'Koti / Osasto / Teho' },
+    { name:'Vuodenaika', icon:'🗓️', hint:'Kevät / Kesä / Syksy / Talvi' },
+  ],
+  // ordered factor: luokilla on suuruusjärjestys
+  ord: [
+    { name:'AVPU', icon:'👁️', hint:'A / V / P / U' },
+    { name:'ASA-luokka', icon:'⭐', hint:'I–V' },
+    { name:'NYHA-luokka', icon:'❤️', hint:'I–IV' },
+    { name:'Palovamman aste', icon:'🔥', hint:'I / II / III' },
+    { name:'Tajunnan taso', icon:'💤', hint:'Hereillä / Unelias / Tajuton' },
+    { name:'Triage-väri', icon:'🚦', hint:'Punainen / Keltainen / Vihreä' },
+    { name:'Tehtävän kiireellisyys', icon:'🚨', hint:'A / B / C / D' },
+    { name:'Vamman vaikeusaste', icon:'🩹', hint:'Lievä / Keskivaikea / Vaikea' },
+    { name:'Kivun voimakkuus', icon:'😣', hint:'Ei / Lievä / Kohtalainen / Kova' },
+    { name:'Tupakointi', icon:'🚬', hint:'Ei / Lopettanut / Päivittäin' },
+  ],
+  // numeric: mitattu tai laskettu luku
+  num: [
+    { name:'Ikä', icon:'📅', hint:'vuosia' },
+    { name:'Systolinen RR', icon:'🫀', hint:'mmHg' },
+    { name:'Syke', icon:'💓', hint:'/min' },
+    { name:'SpO₂', icon:'🫁', hint:'%' },
+    { name:'Lämpötila', icon:'🌡️', hint:'°C' },
+    { name:'Hengitystiheys', icon:'🌬️', hint:'/min' },
+    { name:'Uloshengityksen CO₂', icon:'🌬️', hint:'kPa' },
+    { name:'Kohteessaoloaika', icon:'⏱️', hint:'sekuntia' },
+    { name:'Kuljetusaika', icon:'⏱️', hint:'sekuntia' },
+    { name:'Hengityskonepäivät', icon:'🏥', hint:'päiviä' },
+    { name:'Glukoosi', icon:'🧪', hint:'mmol/L' },
+    { name:'Laktaatti', icon:'🧪', hint:'mmol/L' },
+    { name:'Hemoglobiini', icon:'🩸', hint:'g/L' },
+    { name:'CRP', icon:'🧪', hint:'mg/L' },
+  ],
+};
+
+// Taso 2: 1–3 arvon sarja ja tyyppi, jonka R arvaa oletuksena
+// (tarkistettu readr::read_csv():llä)
+const VALUES = {
+  lgl: [
+    ['TRUE', 'FALSE', 'TRUE'],
+    ['t', 'f', 't'],
+    ['true', 'false'],
+    ['TRUE', 'NA', 'FALSE'],
+    ['T', 'F'],
+  ],
+  num: [
+    ['98', '95', '100'],
+    ['37.5', '38.2'],
+    ['0', '1', '1'],
+    ['70', '67', '42'],
+    ['4', 'NA', '2'],
+    ['0.5', '1'],
+  ],
+  chr: [
+    ['98', '95', '?'],
+    ['100-120', '85'],
+    ['Mies', 'Nainen'],
+    ['I46.0', 'S06.2'],
+    ['kyllä', 'ei'],
+    ['98 %', '95 %'],
+    ['19.02.2019'],
+    ['-', '98'],
+  ],
+  dttm: [
+    ['2019-02-19 22:48'],
+    ['2019-02-19', '2019-03-25'],
+    ['2019-02-19 22:48:11'],
+    ['2019-03-25'],
+  ],
+};
+const TYPE_KEYS = ['lgl','fct','ord','num'];
+const VALUE_KEYS = ['lgl','num','chr','dttm'];
+
+// ═══════════════════════════════════════
+//  BUCKET ICONS (inline SVG)
+// ═══════════════════════════════════════
+const BUCKET_ICONS = {
+  // Level 1 — variable types
+  type: [
+    // Binääri: ✓ / ✗
+    '<svg width="40" height="22" viewBox="0 0 40 22"><text x="4" y="17" font-size="16" fill="white" opacity="0.9">✓</text><text x="20" y="17" font-size="14" fill="white" opacity="0.5">/</text><text x="28" y="17" font-size="16" fill="white" opacity="0.9">✗</text></svg>',
+    // Luokitteleva: colored dots
+    '<svg width="44" height="18" viewBox="0 0 44 18"><circle cx="8" cy="9" r="5" fill="#ef4444" opacity="0.9"/><circle cx="22" cy="9" r="5" fill="#3b82f6" opacity="0.9"/><circle cx="36" cy="9" r="5" fill="#22c55e" opacity="0.9"/></svg>',
+    // Järjestys: ascending bars
+    '<svg width="40" height="20" viewBox="0 0 40 20"><rect x="2" y="14" width="8" height="6" rx="1" fill="white" opacity="0.7"/><rect x="12" y="9" width="8" height="11" rx="1" fill="white" opacity="0.8"/><rect x="22" y="4" width="8" height="16" rx="1" fill="white" opacity="0.9"/><text x="34" y="17" font-size="10" fill="white" opacity="0.6">→</text></svg>',
+    // Jatkuva: number line
+    '<svg width="44" height="18" viewBox="0 0 44 18"><line x1="2" y1="10" x2="42" y2="10" stroke="white" opacity="0.5" stroke-width="2"/><circle cx="16" cy="10" r="4" fill="white" opacity="0.9"/><text x="1" y="17" font-size="7" fill="white" opacity="0.4">0</text><text x="36" y="17" font-size="7" fill="white" opacity="0.4">∞</text></svg>',
+  ],
+  // Level 2 — how R reads values
+  value: [
+    // logical: ✓ / ✗
+    '<svg width="40" height="22" viewBox="0 0 40 22"><text x="4" y="17" font-size="16" fill="white" opacity="0.9">✓</text><text x="20" y="17" font-size="14" fill="white" opacity="0.5">/</text><text x="28" y="17" font-size="16" fill="white" opacity="0.9">✗</text></svg>',
+    // numeric: number line
+    '<svg width="44" height="18" viewBox="0 0 44 18"><line x1="2" y1="10" x2="42" y2="10" stroke="white" opacity="0.5" stroke-width="2"/><circle cx="16" cy="10" r="4" fill="white" opacity="0.9"/><text x="1" y="17" font-size="7" fill="white" opacity="0.4">0</text><text x="36" y="17" font-size="7" fill="white" opacity="0.4">∞</text></svg>',
+    // character: "abc"
+    '<svg width="44" height="22" viewBox="0 0 44 22"><text x="2" y="17" font-size="15" font-weight="700" fill="white" opacity="0.9" font-family="monospace">"abc"</text></svg>',
+    // date-time: calendar
+    '<svg width="28" height="24" viewBox="0 0 28 24"><rect x="2" y="4" width="24" height="18" rx="3" fill="none" stroke="white" stroke-width="2" opacity="0.85"/><line x1="2" y1="10" x2="26" y2="10" stroke="white" stroke-width="2" opacity="0.85"/><line x1="8" y1="1" x2="8" y2="6" stroke="white" stroke-width="2" opacity="0.85"/><line x1="20" y1="1" x2="20" y2="6" stroke="white" stroke-width="2" opacity="0.85"/><circle cx="9" cy="15" r="1.6" fill="white"/><circle cx="14" cy="15" r="1.6" fill="white"/><circle cx="19" cy="15" r="1.6" fill="white"/></svg>',
+  ],
+};
+
+// ═══════════════════════════════════════
+//  LEVEL DEFINITIONS
+// ═══════════════════════════════════════
+const BUCKET_COLORS = ['#8B5CF6','#3B82F6','#F59E0B','#10B981'];
+
+const MAIN_LEVELS = [
+  {
+    name:'Tyypit R:ssä', shortName:'Tyypit',
+    bucketIconSet:'type',
+    buckets:[
+      { label:'logical',        sub:'TRUE / FALSE',       color:BUCKET_COLORS[0] },
+      { label:'factor',         sub:'Luokat',             color:BUCKET_COLORS[1] },
+      { label:'ordered factor', sub:'Järjestetyt luokat', color:BUCKET_COLORS[2] },
+      { label:'numeric',        sub:'Luku',               color:BUCKET_COLORS[3] },
+    ],
+    generateItem(subLevel) {
+      const targetBucket = nextBucket();
+      const type = TYPE_KEYS[targetBucket];
+      const vars = VARS[type];
+      const v = vars[Math.floor(Math.random()*vars.length)];
+      const showHint = subLevel < 3;
+      return {
+        text: v.name,
+        icon: v.icon,
+        hint: showHint ? v.hint : null,
+        answer: targetBucket,
+        isPair: false,
+      };
+    }
+  },
+  {
+    name:'Arvojen tulkinta', shortName:'Arvot',
+    bucketIconSet:'value',
+    buckets:[
+      { label:'logical',   sub:'<lgl>',            color:BUCKET_COLORS[0] },
+      { label:'numeric',   sub:'<dbl>',            color:BUCKET_COLORS[3] },
+      { label:'character', sub:'<chr>',            color:'#E39A2D' },
+      { label:'date-time', sub:'<date> · <dttm>',  color:'#E8554E' },
+    ],
+    generateItem() {
+      const targetBucket = nextBucket();
+      const vals = VALUES[VALUE_KEYS[targetBucket]];
+      const v = vals[Math.floor(Math.random()*vals.length)];
+      return {
+        text: v.join(', '),
+        icon: null, hint: null,
+        answer: targetBucket,
+        isPair: false, isValues: true,
+      };
+    }
+  },
+  {
+    name:'Kaikki sekaisin', shortName:'Sekaisin',
+    buckets:[],
+    bucketIconSet:null,
+    isWaveBased: true,
+    generateItem(subLevel) {
+      const waveLevel = MAIN_LEVELS[game.waveMode];
+      return waveLevel.generateItem(subLevel);
+    }
+  },
+];
+
+// ═══════════════════════════════════════
+//  SUB-LEVEL CONFIG
+// ═══════════════════════════════════════
+const SUB_LEVELS = [
+  { gravity:180, spawnMs:4200, maxAir:1, items:8  },
+  { gravity:280, spawnMs:3200, maxAir:1, items:12 },
+  { gravity:380, spawnMs:2500, maxAir:2, items:16 },
+  { gravity:500, spawnMs:1800, maxAir:2, items:20 },
+  { gravity:600, spawnMs:1300, maxAir:3, items:25 },
+];
+
+// ═══════════════════════════════════════
+//  GAME STATE
+// ═══════════════════════════════════════
+const game = {
+  screen:'menu',
+  mainLevel:0,
+  subLevel:0,
+  startFromLevel:0,
+  score:0,
+  scoreAtMainStart:0,
+  lives:5,
+  combo:0,
+  maxCombo:0,
+  totalCorrect:0,
+  totalWrong:0,
+  totalMissed:0,
+  items:[],
+  grabbed:null,
+  itemsSpawned:0,
+  itemsResolved:0,
+  spawnTimer:0,
+  lastTime:0,
+  animFrame:null,
+  bucketQueue:[],
+  // Throw tracking
+  pointerTrail:[],
+  // Level 4 wave
+  waveMode:0,
+  waveItemsLeft:0,
+  waveTransitioning:false,
+};
+
+// ═══════════════════════════════════════
+//  DOM REFS
+// ═══════════════════════════════════════
+const $ = id => document.getElementById(id);
+let bucketEls = [];
+
+// ═══════════════════════════════════════
+//  UTILITY
+// ═══════════════════════════════════════
+function shuffle(arr) {
+  const a=[...arr];
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+function nextBucket() {
+  if(game.bucketQueue.length===0) game.bucketQueue=shuffle([0,1,2,3]);
+  return game.bucketQueue.pop();
+}
+function randVar(type) {
+  const vars=VARS[type];
+  return vars[Math.floor(Math.random()*vars.length)];
+}
+
+// ═══════════════════════════════════════
+//  MENU
+// ═══════════════════════════════════════
+function showMenu() {
+  game.screen='menu';
+  $('menu').classList.remove('hidden');
+  $('game').classList.add('hidden');
+  $('best-score').textContent=localStorage.getItem('tilasto-ninja-paiva2-hs')||'0';
+  // Start menu music on first interaction (browser requires gesture)
+  if(menuMusic&&menuMusic.paused&&audioCtx) startMenuMusic();
+}
+
+// ═══════════════════════════════════════
+//  START GAME
+// ═══════════════════════════════════════
+function startGame(fromLevel) {
+  game.startFromLevel=fromLevel;
+  game.mainLevel=fromLevel;
+  game.subLevel=0;
+  game.score=0; game.scoreAtMainStart=0;
+  game.lives=5; game.combo=0; game.maxCombo=0;
+  game.totalCorrect=0; game.totalWrong=0; game.totalMissed=0;
+
+  $('menu').classList.add('hidden');
+  $('game').classList.remove('hidden');
+  ensureAudio();
+  startGameMusic();
+  startSubLevel();
+}
+
+function startSubLevel() {
+  game.screen='playing';
+  game.items.forEach(i=>i.el&&i.el.remove());
+  game.items=[];
+  game.grabbed=null;
+  game.itemsSpawned=0; game.itemsResolved=0;
+  game.spawnTimer=0; game.bucketQueue=[];
+  game.waveTransitioning=false; game.pointerTrail=[];
+
+  if(MAIN_LEVELS[game.mainLevel].isWaveBased){
+    game.waveMode=0;
+    game.waveItemsLeft=Math.ceil(SUB_LEVELS[game.subLevel].items/2);
+  }
+
+  $('level-complete').classList.add('hidden');
+  $('game-over').classList.add('hidden');
+  $('victory').classList.add('hidden');
+
+  setupBuckets();
+  updateHUD();
+  showBanner(`Taso ${game.subLevel+1}/5`);
+
+  if(!localStorage.getItem('tilasto-ninja-paiva2-played')){
+    localStorage.setItem('tilasto-ninja-paiva2-played','1');
+    const tut=document.createElement('div');
+    tut.id='tutorial';
+    tut.innerHTML='Napaa muuttujat ilmasta ja pudota tai heitä ne oikeaan ämpäriin!<br><small>Raahaa hiirellä/sormella tai paina 1–4</small>';
+    $('game').appendChild(tut);
+    setTimeout(()=>tut.remove(),5500);
+  }
+
+  if(game.animFrame) cancelAnimationFrame(game.animFrame);
+  game.lastTime=performance.now();
+  game.animFrame=requestAnimationFrame(gameLoop);
+}
+
+// ═══════════════════════════════════════
+//  BUCKETS
+// ═══════════════════════════════════════
+function setupBuckets() {
+  const row=$('bucket-row');
+  row.innerHTML='';
+  bucketEls=[];
+
+  let level=MAIN_LEVELS[game.mainLevel];
+  if(level.isWaveBased) level=MAIN_LEVELS[game.waveMode];
+
+  const iconSet=level.bucketIconSet;
+  const icons=iconSet ? BUCKET_ICONS[iconSet] : null;
+
+  level.buckets.forEach((b,i)=>{
+    const el=document.createElement('div');
+    el.className='bucket';
+    el.style.background=b.color;
+    el.dataset.idx=i;
+    let iconHtml='';
+    if(icons && icons[i]) iconHtml=`<div class="bucket-icon">${icons[i]}</div>`;
+    el.innerHTML=`
+      ${iconHtml}
+      <div class="bucket-label">${b.label}</div>
+      <div class="bucket-sub">${b.sub.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+      <div class="bucket-key">${i+1}</div>
+    `;
+    row.appendChild(el);
+    bucketEls.push(el);
+  });
+}
+
+function updateBucketsForWave() {
+  const level=MAIN_LEVELS[game.waveMode];
+  const iconSet=level.bucketIconSet;
+  const icons=iconSet ? BUCKET_ICONS[iconSet] : null;
+  bucketEls.forEach((el,i)=>{
+    const b=level.buckets[i];
+    el.style.background=b.color;
+    el.querySelector('.bucket-label').textContent=b.label;
+    el.querySelector('.bucket-sub').textContent=b.sub;
+    const iconEl=el.querySelector('.bucket-icon');
+    if(iconEl) iconEl.innerHTML=icons?icons[i]:'';
+  });
+}
+
+// ═══════════════════════════════════════
+//  HUD
+// ═══════════════════════════════════════
+function updateHUD() {
+  let hearts='';
+  for(let i=0;i<5;i++) hearts+=i<game.lives?'❤️':'🖤';
+  $('lives').textContent=hearts;
+  $('hud-level').textContent=MAIN_LEVELS[game.mainLevel].name;
+  $('hud-sub').textContent=`Taso ${game.subLevel+1}/5`;
+  $('score-num').textContent=game.score;
+
+  const comboEl=$('combo');
+  if(game.combo>=2){
+    comboEl.textContent=`×${game.combo}`;
+    comboEl.classList.add('active');
+    comboEl.classList.toggle('fire',game.combo>=5);
+  }else{
+    comboEl.classList.remove('active','fire');
+  }
+
+  const sub=SUB_LEVELS[game.subLevel];
+  const pct=Math.min(100,(game.itemsResolved/sub.items)*100);
+  $('progress-bar').style.width=pct+'%';
+}
+
+function showBanner(text) {
+  const banner=$('sublevel-banner');
+  const textEl=$('banner-text');
+  textEl.textContent=text;
+  banner.classList.remove('hidden');
+  textEl.style.animation='none';
+  textEl.offsetHeight;
+  textEl.style.animation='';
+  setTimeout(()=>banner.classList.add('hidden'),1300);
+  game.spawnTimer=-1300;
+}
+
+// ═══════════════════════════════════════
+//  GAME LOOP
+// ═══════════════════════════════════════
+function gameLoop(timestamp) {
+  const dt=Math.min((timestamp-game.lastTime)/1000,0.05);
+  game.lastTime=timestamp;
+  if(game.screen==='playing') updateGame(dt);
+  game.animFrame=requestAnimationFrame(gameLoop);
+}
+
+function updateGame(dt) {
+  const sub=SUB_LEVELS[game.subLevel];
+
+  // Spawn
+  if(!game.waveTransitioning){
+    game.spawnTimer+=dt*1000;
+    if(game.spawnTimer>=sub.spawnMs &&
+       game.itemsSpawned<sub.items &&
+       airborneCount()<sub.maxAir){
+      spawnItem();
+      game.spawnTimer=0;
+    }
+  }
+
+  // Update items
+  const toRemove=[];
+  const H=window.innerHeight;
+  const W=window.innerWidth;
+
+  for(const item of game.items){
+    // Removal animation
+    if(item.removing){
+      item.removeT+=dt;
+      const p=Math.min(item.removeT/0.35,1);
+      const s=item.removeType==='correct'?1+p*0.5:1-p*0.5;
+      item.el.style.opacity=1-p;
+      positionItem(item,s);
+      if(p>=1){item.el.remove();toRemove.push(item);}
+      continue;
+    }
+
+    if(item.grabbed){
+      positionItem(item,1.12);
+      continue;
+    }
+
+    // Physics
+    item.vy+=sub.gravity*dt;
+    item.cx+=item.vx*dt;
+    item.cy+=item.vy*dt;
+    item.rot+=item.rotSpeed*dt;
+
+    // Horizontal bounds
+    if(item.cx<item.w/2+10){item.cx=item.w/2+10;item.vx=Math.abs(item.vx)*0.5;}
+    if(item.cx>W-item.w/2-10){item.cx=W-item.w/2-10;item.vx=-Math.abs(item.vx)*0.5;}
+
+    positionItem(item,1);
+
+    // Thrown items: check bucket collision when falling
+    if(item.thrown && item.vy>0){
+      const bucketIdx=itemBucketHit(item);
+      if(bucketIdx>=0){
+        evaluateAnswer(item,bucketIdx);
+        continue;
+      }
+    }
+
+    // Fell below screen — only when falling DOWN (vy>0)
+    // Items spawn below screen with vy<0 (flying up), must not be killed immediately
+    if(item.vy>0 && item.cy-item.h/2>H+20){
+      handleMiss(item);
+    }
+  }
+
+  game.items=game.items.filter(i=>!toRemove.includes(i));
+
+  // Sub-level complete
+  if(game.itemsSpawned>=sub.items && game.items.length===0 && !game.waveTransitioning){
+    subLevelComplete();
+  }
+}
+
+function airborneCount(){
+  return game.items.filter(i=>!i.removing&&!i.grabbed).length;
+}
+
+function positionItem(item,scale){
+  const left=item.cx-item.w/2;
+  const top=item.cy-item.h/2;
+  const rot=item.grabbed?0:item.rot;
+  item.el.style.transform=`translate(${left}px,${top}px) rotate(${rot}deg) scale(${scale})`;
+}
+
+// Check if item center is inside any bucket
+function itemBucketHit(item){
+  for(let i=0;i<bucketEls.length;i++){
+    const r=bucketEls[i].getBoundingClientRect();
+    if(item.cx>=r.left && item.cx<=r.right && item.cy>=r.top && item.cy<=r.bottom) return i;
+  }
+  return -1;
+}
+
+// ═══════════════════════════════════════
+//  SPAWN — fixed to fly higher
+// ═══════════════════════════════════════
+function spawnItem(){
+  const level=MAIN_LEVELS[game.mainLevel];
+  const data=level.generateItem(game.subLevel);
+
+  // Create DOM
+  const el=document.createElement('div');
+  el.className='game-item'+(data.isPair?' pair':'')+(data.isValues?' values':'');
+  let inner='';
+  if(data.icon) inner+=`<span class="item-icon">${data.icon}</span>`;
+  inner+=`<span class="item-text">${data.text}</span>`;
+  if(data.hint) inner+=`<span class="item-hint">${data.hint}</span>`;
+  el.innerHTML=inner;
+  $('game').appendChild(el);
+
+  const pastels=['#fef3c7','#fce7f3','#e0f2fe','#f0fdf4','#faf5ff','#fff7ed','#fef2f2','#ecfeff'];
+  el.style.background=pastels[game.itemsSpawned%pastels.length];
+
+  // Measure
+  const rect=el.getBoundingClientRect();
+  const w=rect.width, h=rect.height;
+
+  // Launch: start below screen, fly up to 10-30% from top
+  const W=window.innerWidth;
+  const H=window.innerHeight;
+  const cx=W*0.15+Math.random()*W*0.7;
+  const cy=H+h+20;
+  const sub=SUB_LEVELS[game.subLevel];
+
+  // Target peak: 10-35% from top of screen (high in the air)
+  const targetY=H*(0.08+Math.random()*0.22);
+  const peakH=Math.max(cy-targetY, H*0.6);
+  const vy=-Math.sqrt(2*sub.gravity*peakH);
+  const vx=(W/2-cx)*0.2+(Math.random()-0.5)*60;
+
+  const item={
+    el, w, h, cx, cy, vx, vy,
+    rot:0, rotSpeed:(Math.random()-0.5)*80,
+    answer:data.answer,
+    grabbed:false, thrown:false,
+    removing:false, removeT:0, removeType:'',
+  };
+
+  game.items.push(item);
+  game.itemsSpawned++;
+  positionItem(item,1);
+
+  // Level 4: wave tracking
+  if(level.isWaveBased){
+    game.waveItemsLeft--;
+    if(game.waveItemsLeft<=0 && game.itemsSpawned<SUB_LEVELS[game.subLevel].items){
+      scheduleWaveTransition();
+    }
+  }
+}
+
+// ═══════════════════════════════════════
+//  LEVEL 4 WAVE TRANSITIONS
+// ═══════════════════════════════════════
+function scheduleWaveTransition(){
+  game.waveTransitioning=true;
+  checkWaveReady();
+}
+function checkWaveReady(){
+  if(game.screen!=='playing') return;
+  if(game.items.filter(i=>!i.removing).length>0){
+    setTimeout(checkWaveReady,200);
+    return;
+  }
+  doWaveTransition();
+}
+function doWaveTransition(){
+  game.waveMode=(game.waveMode+1)%2;
+  const waveLevel=MAIN_LEVELS[game.waveMode];
+
+  const ann=$('wave-announce');
+  ann.textContent=waveLevel.name+'!';
+  ann.classList.add('show');
+  updateBucketsForWave();
+
+  const remaining=SUB_LEVELS[game.subLevel].items-game.itemsSpawned;
+  const wavesLeft=Math.max(1,Math.ceil(remaining/Math.ceil(remaining/2)));
+  game.waveItemsLeft=Math.ceil(remaining/wavesLeft);
+
+  setTimeout(()=>{
+    ann.classList.remove('show');
+    game.waveTransitioning=false;
+    game.spawnTimer=0;
+  },1500);
+}
+
+// ═══════════════════════════════════════
+//  INPUT — with throw velocity tracking
+// ═══════════════════════════════════════
+function initInput(){
+  const el=$('game');
+  el.addEventListener('pointerdown',onPointerDown,{passive:false});
+  el.addEventListener('pointermove',onPointerMove,{passive:false});
+  el.addEventListener('pointerup',onPointerUp,{passive:false});
+  el.addEventListener('pointercancel',onPointerUp,{passive:false});
+  document.addEventListener('keydown',onKeyDown);
+}
+
+function onPointerDown(e){
+  if(game.screen!=='playing'||game.grabbed) return;
+  e.preventDefault();
+  const x=e.clientX, y=e.clientY;
+
+  for(let i=game.items.length-1;i>=0;i--){
+    const item=game.items[i];
+    if(item.grabbed||item.removing||item.thrown) continue;
+    const r=item.el.getBoundingClientRect();
+    if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom){
+      item.grabbed=true;
+      item.thrown=false;
+      item.cx=x; item.cy=y;
+      item.el.classList.add('grabbed');
+      item.el.classList.remove('thrown');
+      item.el.setPointerCapture(e.pointerId);
+      game.grabbed=item;
+      game.pointerTrail=[{x,y,t:performance.now()}];
+      highlightBuckets(x,y);
+      ensureAudio();
+      sfxGrab();
+      return;
+    }
+  }
+}
+
+function onPointerMove(e){
+  if(!game.grabbed) return;
+  e.preventDefault();
+  const x=e.clientX, y=e.clientY;
+  game.grabbed.cx=x;
+  game.grabbed.cy=y;
+  highlightBuckets(x,y);
+
+  // Track pointer trail for throw velocity
+  const now=performance.now();
+  game.pointerTrail.push({x,y,t:now});
+  if(game.pointerTrail.length>8) game.pointerTrail.shift();
+}
+
+function onPointerUp(e){
+  if(!game.grabbed) return;
+  e.preventDefault();
+  const item=game.grabbed;
+  item.el.classList.remove('grabbed');
+  game.grabbed=null;
+  clearHighlights();
+
+  const bucketIdx=hitTestBuckets(e.clientX,e.clientY);
+  if(bucketIdx>=0){
+    // Dropped directly on bucket
+    evaluateAnswer(item,bucketIdx);
+  }else{
+    // Thrown! Calculate velocity from pointer trail
+    const vel=calcThrowVelocity();
+    item.grabbed=false;
+    item.vx=vel.vx;
+    item.vy=vel.vy;
+    item.rotSpeed=(Math.random()-0.5)*60;
+
+    // Mark as thrown so physics checks bucket collision
+    if(Math.abs(vel.vx)>50 || Math.abs(vel.vy)>50){
+      item.thrown=true;
+      item.el.classList.add('thrown');
+      sfxThrow();
+    }
+  }
+  game.pointerTrail=[];
+}
+
+function calcThrowVelocity(){
+  const trail=game.pointerTrail;
+  if(trail.length<2) return {vx:0,vy:0};
+  const recent=trail[trail.length-1];
+  const older=trail[Math.max(0,trail.length-4)];
+  const dt=(recent.t-older.t)/1000;
+  if(dt<0.01) return {vx:0,vy:0};
+  const maxV=1200;
+  return {
+    vx:Math.max(-maxV,Math.min(maxV,(recent.x-older.x)/dt)),
+    vy:Math.max(-maxV,Math.min(maxV,(recent.y-older.y)/dt)),
+  };
+}
+
+function onKeyDown(e){
+  if(game.screen!=='playing') return;
+  const num=parseInt(e.key);
+  if(num>=1&&num<=4){
+    const nearest=findNearest();
+    if(nearest) evaluateAnswer(nearest,num-1);
+  }
+}
+
+function findNearest(){
+  let best=null,bestY=-Infinity;
+  for(const item of game.items){
+    if(item.grabbed||item.removing) continue;
+    if(item.cy>bestY){bestY=item.cy;best=item;}
+  }
+  return best;
+}
+
+function hitTestBuckets(x,y){
+  for(let i=0;i<bucketEls.length;i++){
+    const r=bucketEls[i].getBoundingClientRect();
+    if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom) return i;
+  }
+  return -1;
+}
+
+function highlightBuckets(x,y){
+  const hit=hitTestBuckets(x,y);
+  bucketEls.forEach((el,i)=>el.classList.toggle('highlight',i===hit));
+}
+function clearHighlights(){bucketEls.forEach(el=>el.classList.remove('highlight'));}
+
+// ═══════════════════════════════════════
+//  SCORING & EVALUATION
+// ═══════════════════════════════════════
+function evaluateAnswer(item,chosenBucket){
+  if(item.removing) return;
+  item.grabbed=false;
+  item.thrown=false;
+  item.el.classList.remove('thrown');
+
+  if(chosenBucket===item.answer){
+    handleCorrect(item,chosenBucket);
+  }else{
+    handleWrong(item,chosenBucket);
+  }
+}
+
+function handleCorrect(item,bucket){
+  game.combo++;
+  if(game.combo>game.maxCombo) game.maxCombo=game.combo;
+  const points=10*Math.min(game.combo,10);
+  game.score+=points;
+  game.totalCorrect++;
+  game.itemsResolved++;
+
+  const br=bucketEls[bucket].getBoundingClientRect();
+  item.cx=br.left+br.width/2;
+  item.cy=br.top+br.height/2;
+
+  item.removing=true; item.removeT=0; item.removeType='correct';
+  bucketEls[bucket].classList.add('correct-pulse');
+  setTimeout(()=>bucketEls[bucket].classList.remove('correct-pulse'),1200);
+  showFloatText(item.cx,item.cy-30,`+${points}`,'#22c55e');
+  game.combo>=5?sfxCombo():sfxCorrect();
+  updateHUD();
+}
+
+function handleWrong(item,chosenBucket){
+  game.combo=0;
+  game.score=Math.max(0,game.score-5);
+  game.totalWrong++;
+  game.itemsResolved++;
+
+  item.removing=true; item.removeT=0; item.removeType='wrong';
+  showFloatText(item.cx,item.cy-30,'VÄÄRIN!','#ef4444');
+  sfxWrong();
+
+  bucketEls[chosenBucket].classList.add('wrong-flash');
+  setTimeout(()=>bucketEls[chosenBucket].classList.remove('wrong-flash'),500);
+  bucketEls[item.answer].classList.add('correct-pulse');
+  setTimeout(()=>bucketEls[item.answer].classList.remove('correct-pulse'),1500);
+
+  $('game').classList.add('shake');
+  setTimeout(()=>$('game').classList.remove('shake'),350);
+  updateHUD();
+}
+
+function handleMiss(item){
+  if(item.removing) return;
+  game.lives--;
+  game.totalMissed++;
+  game.combo=0;
+  game.itemsResolved++;
+
+  item.removing=true; item.removeT=0; item.removeType='miss';
+  sfxMiss();
+
+  $('game').classList.add('shake');
+  setTimeout(()=>$('game').classList.remove('shake'),350);
+  updateHUD();
+
+  if(game.lives<=0) setTimeout(showGameOver,400);
+}
+
+// ═══════════════════════════════════════
+//  EFFECTS
+// ═══════════════════════════════════════
+function showFloatText(x,y,text,color){
+  const el=document.createElement('div');
+  el.className='float-text';
+  el.textContent=text;
+  el.style.color=color;
+  el.style.setProperty('--fx',x+'px');
+  el.style.setProperty('--fy',y+'px');
+  $('game').appendChild(el);
+  setTimeout(()=>el.remove(),900);
+}
+
+// ═══════════════════════════════════════
+//  LEVEL TRANSITIONS
+// ═══════════════════════════════════════
+function subLevelComplete(){
+  game.screen='paused';
+  if(game.lives<5) game.lives++;
+  sfxLevelUp();
+
+  if(game.subLevel<4){
+    game.subLevel++;
+    setTimeout(startSubLevel,600);
+  }else{
+    showLevelComplete();
+  }
+}
+
+function showLevelComplete(){
+  const accuracy=game.totalCorrect+game.totalWrong>0
+    ?Math.round(game.totalCorrect/(game.totalCorrect+game.totalWrong)*100):0;
+  const stars=accuracy>=90?'⭐⭐⭐':accuracy>=70?'⭐⭐':accuracy>=50?'⭐':'';
+
+  $('lc-stars').textContent=stars;
+  $('lc-title').textContent=MAIN_LEVELS[game.mainLevel].name+' läpäisty!';
+  $('lc-score').textContent=game.score;
+  $('lc-accuracy').textContent=accuracy+'%';
+  $('lc-combo').textContent='×'+game.maxCombo;
+  $('lc-missed').textContent=game.totalMissed;
+
+  const hasNext=game.mainLevel<MAIN_LEVELS.length-1;
+  const nextBtn=$('lc-next');
+  if(hasNext){
+    nextBtn.textContent='SEURAAVA TASO →';
+    nextBtn.style.display='';
+    nextBtn.onclick=()=>{
+      game.mainLevel++;
+      game.subLevel=0;
+      game.lives=5;
+      game.scoreAtMainStart=game.score;
+      game.totalCorrect=0; game.totalWrong=0;
+      game.totalMissed=0; game.maxCombo=0;
+      $('level-complete').classList.add('hidden');
+      startSubLevel();
+    };
+  }else{
+    nextBtn.style.display='none';
+    showVictory();
+    return;
+  }
+  $('level-complete').classList.remove('hidden');
+}
+
+function showVictory(){
+  $('v-score').textContent=game.score;
+  const accuracy=game.totalCorrect+game.totalWrong>0
+    ?Math.round(game.totalCorrect/(game.totalCorrect+game.totalWrong)*100):0;
+  $('v-accuracy').textContent=accuracy+'%';
+  $('v-highscore').style.display=checkHighScore()?'block':'none';
+  $('victory').classList.remove('hidden');
+}
+
+function showGameOver(){
+  game.screen='paused';
+  sfxGameOver();
+  $('go-score').textContent=game.score;
+  $('go-combo').textContent='×'+game.maxCombo;
+  $('go-highscore').style.display=checkHighScore()?'block':'none';
+  $('game-over').classList.remove('hidden');
+}
+
+function retryLevel(){
+  game.score=game.scoreAtMainStart;
+  game.lives=5; game.subLevel=0;
+  game.combo=0; game.maxCombo=0;
+  game.totalCorrect=0; game.totalWrong=0; game.totalMissed=0;
+  $('game-over').classList.add('hidden');
+  startSubLevel();
+}
+
+function backToMenu(){
+  game.screen='menu';
+  startMenuMusic();
+  if(game.animFrame) cancelAnimationFrame(game.animFrame);
+  game.items.forEach(i=>i.el&&i.el.remove());
+  game.items=[];
+  $('level-complete').classList.add('hidden');
+  $('game-over').classList.add('hidden');
+  $('victory').classList.add('hidden');
+  $('lc-next').style.display='';
+  showMenu();
+}
+
+function checkHighScore(){
+  const best=parseInt(localStorage.getItem('tilasto-ninja-paiva2-hs')||'0');
+  if(game.score>best){
+    localStorage.setItem('tilasto-ninja-paiva2-hs',game.score.toString());
+    return true;
+  }
+  return false;
+}
+
+// ═══════════════════════════════════════
+//  AUDIO — Web Audio API synth + music
+// ═══════════════════════════════════════
+let audioCtx=null;
+let menuMusic=null;
+let gameMusic=null;
+let soundMuted=false;
+
+function ensureAudio(){
+  if(audioCtx) return;
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  menuMusic=new Audio('../Protocol_Four.mp3');
+  menuMusic.loop=true;
+  menuMusic.volume=0.25;
+  gameMusic=new Audio('../Top_of_the_Board.mp3');
+  gameMusic.loop=true;
+  gameMusic.volume=0.25;
+}
+
+function toggleSound(){
+  ensureAudio();
+  soundMuted=!soundMuted;
+  const btn=$('sound-btn');
+  btn.textContent=soundMuted?'🔇':'🔊';
+  btn.classList.toggle('muted',soundMuted);
+  const vol=soundMuted?0:0.25;
+  if(menuMusic) menuMusic.volume=vol;
+  if(gameMusic) gameMusic.volume=vol;
+}
+
+function playTrack(track){
+  ensureAudio();
+  if(track&&track.paused){
+    track.currentTime=0;
+    track.play().catch(()=>{});
+  }
+}
+function stopTrack(track){
+  if(track&&!track.paused) track.pause();
+}
+function startMenuMusic(){ stopTrack(gameMusic); playTrack(menuMusic); }
+function startGameMusic(){ stopTrack(menuMusic); playTrack(gameMusic); }
+function stopAllMusic(){ stopTrack(menuMusic); stopTrack(gameMusic); }
+
+// Synth sound effects via Web Audio API
+function playTone(freq,duration,type,vol,ramp){
+  if(soundMuted||!audioCtx) return;
+  try{
+    const osc=audioCtx.createOscillator();
+    const gain=audioCtx.createGain();
+    osc.type=type||'sine';
+    osc.frequency.setValueAtTime(freq,audioCtx.currentTime);
+    if(ramp) osc.frequency.exponentialRampToValueAtTime(ramp,audioCtx.currentTime+duration);
+    gain.gain.setValueAtTime(vol||0.15,audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime+duration);
+  }catch(e){}
+}
+
+function playNoise(duration,vol){
+  if(soundMuted||!audioCtx) return;
+  try{
+    const bufSize=audioCtx.sampleRate*duration;
+    const buf=audioCtx.createBuffer(1,bufSize,audioCtx.sampleRate);
+    const data=buf.getChannelData(0);
+    for(let i=0;i<bufSize;i++) data[i]=(Math.random()*2-1);
+    const src=audioCtx.createBufferSource();
+    src.buffer=buf;
+    const gain=audioCtx.createGain();
+    gain.gain.setValueAtTime(vol||0.08,audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+duration);
+    const filter=audioCtx.createBiquadFilter();
+    filter.type='bandpass';
+    filter.frequency.value=800;
+    filter.Q.value=1;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    src.start();
+  }catch(e){}
+}
+
+// Named sound effects
+function sfxGrab(){
+  playTone(600,0.08,'sine',0.1);
+}
+function sfxCorrect(){
+  // Cheerful two-note chirp
+  playTone(523,0.1,'sine',0.15);
+  setTimeout(()=>playTone(784,0.15,'sine',0.15),80);
+}
+function sfxCombo(){
+  // Rising arpeggio
+  playTone(523,0.08,'sine',0.12);
+  setTimeout(()=>playTone(659,0.08,'sine',0.12),60);
+  setTimeout(()=>playTone(784,0.12,'sine',0.15),120);
+  setTimeout(()=>playTone(1047,0.2,'sine',0.12),180);
+}
+function sfxWrong(){
+  // Descending buzz
+  playTone(300,0.25,'sawtooth',0.08,100);
+}
+function sfxMiss(){
+  // Thud + low tone
+  playNoise(0.15,0.12);
+  playTone(120,0.3,'sine',0.1,60);
+}
+function sfxLevelUp(){
+  // Fanfare
+  const notes=[523,659,784,1047];
+  notes.forEach((n,i)=>setTimeout(()=>playTone(n,0.2,'sine',0.15),i*120));
+}
+function sfxGameOver(){
+  playTone(400,0.3,'sawtooth',0.08,80);
+  setTimeout(()=>playTone(200,0.5,'sawtooth',0.06,60),250);
+}
+function sfxThrow(){
+  playTone(400,0.12,'sine',0.06,800);
+}
+
+// ═══════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════
+initInput();
+showMenu();
+// Start menu music on first user click anywhere (browser autoplay policy)
+document.addEventListener('click',function initMenuMusic(){
+  ensureAudio();
+  if(game.screen==='menu') startMenuMusic();
+  document.removeEventListener('click',initMenuMusic);
+},{once:true});
+</script>
+</body>
+</html>
