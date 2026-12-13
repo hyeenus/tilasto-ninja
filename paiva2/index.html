@@ -353,7 +353,7 @@ body { font-family:'Nunito',sans-serif; color:#f8fafc; -webkit-tap-highlight-col
       <button class="level-card" onclick="startGame(2)">
         <span class="level-num">3</span>
         <div><div class="level-name">Kaikki sekaisin</div>
-        <div class="level-desc">Muuttujat + arvosarjat</div></div>
+        <div class="level-desc">Muuttujat + arvosarjat · kiihtyvä vauhti</div></div>
       </button>
     </div>
     <div class="high-score">Paras tulos: <span id="best-score">0</span></div>
@@ -402,7 +402,9 @@ body { font-family:'Nunito',sans-serif; color:#f8fafc; -webkit-tap-highlight-col
       <div class="stats-grid">
         <div class="stat-box"><div class="stat-val" id="go-score">0</div><div class="stat-lbl">Pisteet</div></div>
         <div class="stat-box"><div class="stat-val" id="go-combo">0</div><div class="stat-lbl">Paras combo</div></div>
+        <div class="stat-box"><div class="stat-val" id="go-time">0:00</div><div class="stat-lbl">Peliaika</div></div>
       </div>
+      <div id="go-level" class="overlay-subtitle"></div>
       <div id="go-highscore" style="display:none;font-family:'Bangers',cursive;font-size:28px;color:#facc15;margin-bottom:16px">UUSI ENNÄTYS!</div>
       <button class="overlay-btn btn-primary" onclick="retryLevel()">YRITÄ UUDELLEEN</button>
       <button class="overlay-btn btn-secondary" onclick="backToMenu()">PÄÄVALIKKO</button>
@@ -573,12 +575,12 @@ const MAIN_LEVELS = [
       { label:'ordered factor', sub:'Järjestetyt luokat', color:BUCKET_COLORS[2] },
       { label:'numeric',        sub:'Luku',               color:BUCKET_COLORS[3] },
     ],
-    generateItem(subLevel) {
+    generateItem() {
       const targetBucket = nextBucket();
       const type = TYPE_KEYS[targetBucket];
       const vars = VARS[type];
       const v = vars[Math.floor(Math.random()*vars.length)];
-      const showHint = subLevel < 3;
+      const showHint = currentSub().hints;
       return {
         text: v.name,
         icon: v.icon,
@@ -614,9 +616,9 @@ const MAIN_LEVELS = [
     buckets:[],
     bucketIconSet:null,
     isWaveBased: true,
-    generateItem(subLevel) {
+    generateItem() {
       const waveLevel = MAIN_LEVELS[game.waveMode];
-      return waveLevel.generateItem(subLevel);
+      return waveLevel.generateItem();
     }
   },
 ];
@@ -624,13 +626,30 @@ const MAIN_LEVELS = [
 // ═══════════════════════════════════════
 //  SUB-LEVEL CONFIG
 // ═══════════════════════════════════════
-const SUB_LEVELS = [
-  { gravity:180, spawnMs:4200, maxAir:1, items:8  },
-  { gravity:280, spawnMs:3200, maxAir:1, items:12 },
-  { gravity:380, spawnMs:2500, maxAir:2, items:16 },
-  { gravity:500, spawnMs:1800, maxAir:2, items:20 },
-  { gravity:600, spawnMs:1300, maxAir:3, items:25 },
+// Moodit 1 ja 2: kolme rauhallista tasoa, joissa idea opitaan (noin minuutti per moodi).
+const INTRO_LEVELS = [
+  { gravity:200, spawnMs:3000, maxAir:1, items:6,  hints:true  },
+  { gravity:250, spawnMs:2400, maxAir:1, items:8,  hints:true  },
+  { gravity:300, spawnMs:2000, maxAir:1, items:10, hints:false },
 ];
+// Moodi 3: loputon, kiihtyy tasoittain. Väärä ämpäri vie sydämen.
+// Mitoitus (simuloitu): useimmilla peli päättyy hieman ennen viittä minuuttia
+// pelin aloituksesta, taitavalla 6–8 minuutissa. Vauhtia voi säätää
+// osoitteella ?vauhti=0.9 (helpompi) tai ?vauhti=1.1 (vaikeampi).
+const PACE = Math.min(2, Math.max(0.5, Number(new URLSearchParams(location.search).get('vauhti')) || 1));
+const WAVE_SIZE = 4;
+function mixLevel(k) {
+  return {
+    gravity: Math.min(720, 280 + 38*k) * PACE,
+    spawnMs: Math.max(700, 2000 * Math.pow(0.925, k)) / PACE,
+    maxAir: k < 3 ? 2 : 3,
+    items: 8,
+    hints: false,
+  };
+}
+function isMixMode() { return !!MAIN_LEVELS[game.mainLevel].isWaveBased; }
+function currentSub() { return isMixMode() ? mixLevel(game.subLevel) : INTRO_LEVELS[game.subLevel]; }
+function levelLabel() { return isMixMode() ? `Taso ${game.subLevel+1}` : `Taso ${game.subLevel+1}/${INTRO_LEVELS.length}`; }
 
 // ═══════════════════════════════════════
 //  GAME STATE
@@ -709,6 +728,7 @@ function startGame(fromLevel) {
   game.score=0; game.scoreAtMainStart=0;
   game.lives=5; game.combo=0; game.maxCombo=0;
   game.totalCorrect=0; game.totalWrong=0; game.totalMissed=0;
+  game.playStart=performance.now();
 
   $('menu').classList.add('hidden');
   $('game').classList.remove('hidden');
@@ -727,8 +747,8 @@ function startSubLevel() {
   game.waveTransitioning=false; game.pointerTrail=[];
 
   if(MAIN_LEVELS[game.mainLevel].isWaveBased){
-    game.waveMode=0;
-    game.waveItemsLeft=Math.ceil(SUB_LEVELS[game.subLevel].items/2);
+    if(game.subLevel===0) game.waveMode=0;
+    game.waveItemsLeft=WAVE_SIZE;
   }
 
   $('level-complete').classList.add('hidden');
@@ -737,7 +757,8 @@ function startSubLevel() {
 
   setupBuckets();
   updateHUD();
-  showBanner(`Taso ${game.subLevel+1}/5`);
+  showBanner(levelLabel());
+  if(isMixMode() && game.subLevel===0) showMixIntro();
 
   if(!localStorage.getItem('tilasto-ninja-paiva2-played')){
     localStorage.setItem('tilasto-ninja-paiva2-played','1');
@@ -807,7 +828,7 @@ function updateHUD() {
   for(let i=0;i<5;i++) hearts+=i<game.lives?'❤️':'🖤';
   $('lives').textContent=hearts;
   $('hud-level').textContent=MAIN_LEVELS[game.mainLevel].name;
-  $('hud-sub').textContent=`Taso ${game.subLevel+1}/5`;
+  $('hud-sub').textContent=levelLabel();
   $('score-num').textContent=game.score;
 
   const comboEl=$('combo');
@@ -819,7 +840,7 @@ function updateHUD() {
     comboEl.classList.remove('active','fire');
   }
 
-  const sub=SUB_LEVELS[game.subLevel];
+  const sub=currentSub();
   const pct=Math.min(100,(game.itemsResolved/sub.items)*100);
   $('progress-bar').style.width=pct+'%';
 }
@@ -847,7 +868,7 @@ function gameLoop(timestamp) {
 }
 
 function updateGame(dt) {
-  const sub=SUB_LEVELS[game.subLevel];
+  const sub=currentSub();
 
   // Spawn
   if(!game.waveTransitioning){
@@ -943,7 +964,7 @@ function itemBucketHit(item){
 // ═══════════════════════════════════════
 function spawnItem(){
   const level=MAIN_LEVELS[game.mainLevel];
-  const data=level.generateItem(game.subLevel);
+  const data=level.generateItem();
 
   // Create DOM
   const el=document.createElement('div');
@@ -967,7 +988,7 @@ function spawnItem(){
   const H=window.innerHeight;
   const cx=W*0.15+Math.random()*W*0.7;
   const cy=H+h+20;
-  const sub=SUB_LEVELS[game.subLevel];
+  const sub=currentSub();
 
   // Target peak: 10-35% from top of screen (high in the air)
   const targetY=H*(0.08+Math.random()*0.22);
@@ -990,7 +1011,7 @@ function spawnItem(){
   // Level 4: wave tracking
   if(level.isWaveBased){
     game.waveItemsLeft--;
-    if(game.waveItemsLeft<=0 && game.itemsSpawned<SUB_LEVELS[game.subLevel].items){
+    if(game.waveItemsLeft<=0 && game.itemsSpawned<currentSub().items){
       scheduleWaveTransition();
     }
   }
@@ -1020,15 +1041,13 @@ function doWaveTransition(){
   ann.classList.add('show');
   updateBucketsForWave();
 
-  const remaining=SUB_LEVELS[game.subLevel].items-game.itemsSpawned;
-  const wavesLeft=Math.max(1,Math.ceil(remaining/Math.ceil(remaining/2)));
-  game.waveItemsLeft=Math.ceil(remaining/wavesLeft);
+  game.waveItemsLeft=WAVE_SIZE;
 
   setTimeout(()=>{
     ann.classList.remove('show');
     game.waveTransitioning=false;
     game.spawnTimer=0;
-  },1500);
+  },1000);
 }
 
 // ═══════════════════════════════════════
@@ -1212,6 +1231,10 @@ function handleWrong(item,chosenBucket){
 
   $('game').classList.add('shake');
   setTimeout(()=>$('game').classList.remove('shake'),350);
+  if(isMixMode()){
+    game.lives--;
+    if(game.lives<=0){ game.screen='paused'; setTimeout(showGameOver,400); }
+  }
   updateHUD();
 }
 
@@ -1229,7 +1252,7 @@ function handleMiss(item){
   setTimeout(()=>$('game').classList.remove('shake'),350);
   updateHUD();
 
-  if(game.lives<=0) setTimeout(showGameOver,400);
+  if(game.lives<=0){ game.screen='paused'; setTimeout(showGameOver,400); }
 }
 
 // ═══════════════════════════════════════
@@ -1254,7 +1277,7 @@ function subLevelComplete(){
   if(game.lives<5) game.lives++;
   sfxLevelUp();
 
-  if(game.subLevel<4){
+  if(isMixMode() || game.subLevel<INTRO_LEVELS.length-1){
     game.subLevel++;
     setTimeout(startSubLevel,600);
   }else{
@@ -1311,11 +1334,29 @@ function showGameOver(){
   sfxGameOver();
   $('go-score').textContent=game.score;
   $('go-combo').textContent='×'+game.maxCombo;
+  $('go-time').textContent=formatPlayTime();
+  $('go-level').textContent=isMixMode()?`Pääsit moodin 3 tasolle ${game.subLevel+1}`:'';
   $('go-highscore').style.display=checkHighScore()?'block':'none';
   $('game-over').classList.remove('hidden');
 }
 
+function formatPlayTime(){
+  const sec=Math.max(0,Math.round((performance.now()-(game.playStart||performance.now()))/1000));
+  return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+}
+
+function showMixIntro(){
+  const old=$('tutorial'); if(old) old.remove();
+  const tut=document.createElement('div');
+  tut.id='tutorial';
+  tut.innerHTML='Moodit sekaisin ja vauhti kiihtyy!<br><small>Nyt myös väärä ämpäri vie sydämen.</small>';
+  $('game').appendChild(tut);
+  setTimeout(()=>tut.remove(),3500);
+  game.spawnTimer=-3000;
+}
+
 function retryLevel(){
+  game.playStart=performance.now();
   game.score=game.scoreAtMainStart;
   game.lives=5; game.subLevel=0;
   game.combo=0; game.maxCombo=0;
